@@ -104,12 +104,6 @@ def register_write_tools(server, current_client):
         record = await ledger_request(current_client.get(), "POST", "/api/bills", payload=payload)
         return {"bill": record}
 
-    @server.tool(annotations=change)
-    async def mark_bill_paid(bill_id: UUID, due_date: date, paid_date: date | None = None) -> dict[str, Any]:
-        """Record a payment already made for a specified bill occurrence. This does not initiate a payment."""
-        payload = {"due_date": due_date.isoformat(), "paid_date": paid_date.isoformat() if paid_date else None}
-        client = current_client.get()
-        return {"payment": await ledger_request(client, "POST", f"/api/bills/{bill_id}/mark-paid", payload=payload)}
 
 
 def create_app(*, upstream_transport=None, allow_writes: bool = False):

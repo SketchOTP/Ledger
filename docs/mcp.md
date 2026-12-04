@@ -25,9 +25,9 @@ For changes to Ledger records, start the bridge with explicit write access:
 uv run --locked python ledger_mcp.py --allow-writes
 ```
 
-Write mode can create or edit a scheduled deposit, mark a deposit received, create a dated bill, or mark a bill payment already made. When editing a deposit, supply its record ID and all four schedule fields. The schedule edit preserves the deposit's notes and owner. Use each write only after reviewing the intended record, date, and amount. If a create request times out, check the forecast or deposit list before trying again. A retry can create a second record.
+Write mode can create or edit a scheduled deposit, mark a deposit received, or create a dated bill. When editing a deposit, supply its record ID and all four schedule fields. The schedule edit preserves the deposit's notes and owner. Use each write only after reviewing the intended record, date, and amount. If a create request times out, check the forecast or deposit list before trying again. A retry can create a second record.
 
-These tools change records in Ledger. Bill payments and checking transfers must be handled separately. Restart the bridge without the flag to return to read-only mode.
+These tools change records in Ledger. Record completed bill payments in the Ledger app. Restart the bridge without the flag to return to read-only mode.
 
 ## Connect a client
 

@@ -114,6 +114,17 @@ def _bill_for_schedule(
     }
 
 
+def is_paid_without_next_due(bill: Bill | dict[str, Any], keys: set[tuple[str, date]]) -> bool:
+    """A paid one-time bill has no further schedule; an undated unpaid bill still does."""
+    due = bill.due_date if isinstance(bill, Bill) else bill.get("due_date")
+    recurrence = bill.recurrence if isinstance(bill, Bill) else bill.get("recurrence")
+    return (
+        not due
+        and (recurrence or "").lower() in {"once", "none"}
+        and any(paid_bill_id == _bill_id(bill) for paid_bill_id, _ in keys)
+    )
+
+
 def expand_bill_occurrences_unpaid(
     bill: Bill | dict[str, Any],
     start: date,
@@ -121,6 +132,8 @@ def expand_bill_occurrences_unpaid(
     keys: set[tuple[str, date]],
 ) -> list[tuple[date, float]]:
     bid = _bill_id(bill)
+    if is_paid_without_next_due(bill, keys):
+        return []
     scheduled = _bill_for_schedule(bill, keys, start)
     return [
         (due, amount)
@@ -326,7 +339,6 @@ def _advance_bill_anchor(session: Session, bill: Bill, paid_due: date, paid_on: 
         return bill.due_date
     r = (bill.recurrence or "monthly").lower()
     if not bill_repeats(r):
-        bill.recurrence = "none"
         bill.due_date = None
         return None
     preferred_day = bill_recurrence_day(bill)
@@ -365,6 +377,18 @@ def mark_bill_paid(
             BillInstance.due_date == due_date,
         )
     ).first()
+    if (bill.recurrence or "").lower() in {"once", "none"}:
+        if bill.due_date is not None and due_date != bill.due_date:
+            raise ValueError("Use the one-time bill's scheduled date")
+        if bill.due_date is None and (existing is None or not existing.paid):
+            previous_payment = session.exec(
+                select(BillInstance.id).where(
+                    BillInstance.bill_id == bill.id,
+                    BillInstance.paid.is_(True),
+                ).limit(1)
+            ).first()
+            if previous_payment is not None:
+                raise ValueError("Use the one-time bill's recorded payment date")
     if existing:
         existing.paid = True
         existing.paid_date = paid_on
@@ -401,6 +425,20 @@ def mark_bill_paid(
     return inst, next_due
 
 
+def restore_bill_due_anchor(session: Session, bill: Bill, paid_due: date) -> None:
+    if bill.recurrence == "scheduled":
+        sync_bill_due_anchor(session, bill, paid_keys(session) - {(bill.id, paid_due)})
+        return
+    repeating = bill_repeats(bill.recurrence or "monthly")
+    if (
+        (repeating and bill.due_date is not None and bill.due_date > paid_due)
+        or (not repeating and bill.due_date is None)
+    ):
+        bill.due_date = paid_due
+        bill.updated_at = datetime.now(UTC).replace(tzinfo=None)
+        session.add(bill)
+
+
 def unmark_bill_paid(session: Session, bill_id: str, due_date: date) -> bool:
     bill = session.get(Bill, bill_id)
     inst = session.exec(
@@ -412,15 +450,8 @@ def unmark_bill_paid(session: Session, bill_id: str, due_date: date) -> bool:
     if not inst:
         return False
     session.delete(inst)
-    if bill and bill.recurrence == "scheduled":
-        keys = paid_keys(session) - {(bill_id, due_date)}
-        sync_bill_due_anchor(session, bill, keys)
-    if bill and bill.due_date and bill_repeats(bill.recurrence or "monthly"):
-        # Restore anchor to the paid cycle if we had advanced past it.
-        if bill.due_date > due_date:
-            bill.due_date = due_date
-            bill.updated_at = datetime.now(UTC).replace(tzinfo=None)
-            session.add(bill)
+    if bill:
+        restore_bill_due_anchor(session, bill, due_date)
     session.commit()
     return True
 

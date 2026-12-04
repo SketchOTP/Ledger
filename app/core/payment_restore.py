@@ -8,7 +8,7 @@ from typing import Any, Literal
 from fastapi import HTTPException
 from sqlmodel import Session, select
 
-from app.core.bill_payment import paid_keys, sync_bill_due_anchor
+from app.core.bill_payment import restore_bill_due_anchor
 from app.core.bill_schedule import bill_repeats
 from app.core.income_payment import is_one_time_deposit
 from app.core.payment_archive_log import (
@@ -94,14 +94,8 @@ def _restore_bill(session: Session, bill_id: str, due_date: date) -> RestoreOutc
 
     bill = session.get(Bill, bill_id)
     session.delete(inst)
-    if bill and bill.recurrence == "scheduled":
-        sync_bill_due_anchor(session, bill, paid_keys(session) - {(bill_id, due_date)})
-    if bill and bill.due_date and bill_repeats(bill.recurrence or "monthly"):
-        rolled = _rollback_anchor(bill.due_date, due_date)
-        if rolled != bill.due_date:
-            bill.due_date = rolled
-            bill.updated_at = datetime.now(UTC).replace(tzinfo=None)
-            session.add(bill)
+    if bill:
+        restore_bill_due_anchor(session, bill, due_date)
     session.commit()
     return "restored"
 

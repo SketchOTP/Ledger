@@ -9,6 +9,7 @@ from sqlmodel import Session, select
 
 from app.config import settings
 from app.core.account_balances import account_totals
+from app.core.bill_payment import is_paid_without_next_due, paid_keys
 from app.core.bill_schedule import bill_events_in_range, sum_bills_due_in_period
 from app.core.budget_engine import planned_spending_in_window
 from app.core.credit_card_schedule import (
@@ -192,8 +193,9 @@ def _sum_obligations_in_period(session: Session, period_start: date, period_end:
 def _missing_obligation_due_date_warnings(session: Session) -> list[str]:
     """Actionable hints when scheduled obligations lack due dates (not “all bills after payday”)."""
     warnings: list[str] = []
+    bill_payment_keys = paid_keys(session)
     for bill in session.exec(select(Bill)).all():
-        if bill.required and not bill.due_date:
+        if bill.required and not bill.due_date and not is_paid_without_next_due(bill, bill_payment_keys):
             warnings.append(f'Add a due date for bill "{bill.name}" under My Money')
     for debt in session.exec(select(Debt)).all():
         if float(debt.minimum_payment or 0) > 0 and not debt.due_date:

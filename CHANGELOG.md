@@ -4,6 +4,7 @@
 
 - Schedule one-time deposits from Money → Deposits. The forecast counts each deposit on its scheduled date and removes it from expected income when marked received.
 - Preserve the original recurring bill day after a shorter month.
+- Keep paid one-time bills out of the forecast while preserving payment history.
 - Add an optional authenticated MCP bridge with read tools and opt-in writes for supported Ledger records.
 - Update the React Router lockfile to 7.18.5.
 

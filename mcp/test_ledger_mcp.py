@@ -10,7 +10,6 @@ BOB = "B" * 43
 DEV = "D" * 43
 REVOKED = "R" * 43
 SOURCE_ID = "3392fc64-c94d-4938-9cfc-9cd3cc1b932a"
-BILL_ID = "c98c38d1-82ec-47de-93a8-5158d9d80c71"
 HEADERS = {"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25"}
 
 
@@ -37,7 +36,6 @@ class BridgeTests(unittest.TestCase):
                 self.authenticated_writes.append((owner, request.method, request.url.path, payload))
                 if request.url.path in {
                     f"/api/income/sources/{SOURCE_ID}", "/api/income/mark-received",
-                    f"/api/bills/{BILL_ID}/mark-paid",
                 } and owner != "alice":
                     return httpx.Response(404)
                 if request.url.path == "/api/income/mark-received":
@@ -123,7 +121,7 @@ class BridgeTests(unittest.TestCase):
         tools = self.message("tools/list").json()["result"]["tools"]
         self.assertEqual(
             {tool["name"] for tool in tools if tool["annotations"]["readOnlyHint"] is False},
-            {"create_deposit", "update_deposit", "mark_deposit_received", "create_bill", "mark_bill_paid"},
+            {"create_deposit", "update_deposit", "mark_deposit_received", "create_bill"},
         )
         deposit = {"name": "Refund", "amount": 35.25, "frequency": "once", "deposit_date": "2030-01-03"}
         bill = {"name": "Phone", "amount": 20, "recurrence": "monthly", "due_date": "2030-01-02"}
@@ -131,7 +129,6 @@ class BridgeTests(unittest.TestCase):
             ("create_deposit", deposit),
             ("update_deposit", {**deposit, "source_id": SOURCE_ID}),
             ("create_bill", bill),
-            ("mark_bill_paid", {"bill_id": BILL_ID, "due_date": bill["due_date"]}),
             ("mark_deposit_received", {"source_id": SOURCE_ID, "scheduled_date": deposit["deposit_date"]}),
         )
         for name, arguments in tool_calls:
@@ -150,8 +147,7 @@ class BridgeTests(unittest.TestCase):
                 "deposit_date": "2030-01-03"}
         wrong_account = self.read_tool("update_deposit", BOB, edit).json()["result"]
         self.assertTrue(wrong_account["isError"])
-        wrong_bill = self.read_tool("mark_bill_paid", BOB, {"bill_id": BILL_ID, "due_date": "2030-01-03"})
-        self.assertTrue(wrong_bill.json()["result"]["isError"])
+        self.assertTrue(self.read_tool("mark_bill_paid").json()["result"]["isError"])
         self.assertEqual(self.read_tool("update_deposit", REVOKED, edit).status_code, 401)
         count = len(self.authenticated_writes)
         for change in ({"source_id": "../bills"}, {"amount": 0}, {"frequency": "bogus"}, {"deposit_date": "bad"}):
