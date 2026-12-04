@@ -45,23 +45,25 @@ def default_due_date(recurrence: str = "monthly") -> date:
     return date(year, month, min(day, calendar.monthrange(year, month)[1]))
 
 
-def advance_anchor(anchor: date, recurrence: str) -> date:
+def advance_anchor(anchor: date, recurrence: str, *, preferred_day: int | None = None) -> date:
     r = recurrence.lower()
     if r == "weekly":
         return anchor + timedelta(days=7)
     if r == "biweekly":
         return anchor + timedelta(days=14)
     if r == "quarterly":
-        return _advance_months(anchor, 3)
+        return _advance_months(anchor, 3, preferred_day=preferred_day)
     if r == "annual":
-        return _advance_months(anchor, 12)
-    return _advance_months(anchor, 1)
+        return _advance_months(anchor, 12, preferred_day=preferred_day)
+    return _advance_months(anchor, 1, preferred_day=preferred_day)
 
 
 def next_due_date_after_payment(
     paid_due: date,
     recurrence: str | None,
     as_of: date | None = None,
+    *,
+    preferred_day: int | None = None,
 ) -> date | None:
     """
     Next scheduled due date after a payment for paid_due.
@@ -73,23 +75,25 @@ def next_due_date_after_payment(
     r = (recurrence or "monthly").lower()
     if not bill_repeats(r):
         return None
-    nxt = advance_anchor(paid_due, r)
+    nxt = advance_anchor(paid_due, r, preferred_day=preferred_day)
     for _ in range(120):
         if nxt >= today:
             return nxt
-        nxt = advance_anchor(nxt, r)
+        nxt = advance_anchor(nxt, r, preferred_day=preferred_day)
     return nxt
 
 
-def _advance_months(d: date, months: int) -> date:
+def _advance_months(d: date, months: int, *, preferred_day: int | None = None) -> date:
     month = d.month - 1 + months
     year = d.year + month // 12
     month = month % 12 + 1
-    day = min(d.day, calendar.monthrange(year, month)[1])
+    day = min(preferred_day or d.day, calendar.monthrange(year, month)[1])
     return date(year, month, day)
 
 
-def dates_in_range(start: date, end: date, anchor: date, recurrence: str) -> list[date]:
+def dates_in_range(
+    start: date, end: date, anchor: date, recurrence: str, *, preferred_day: int | None = None,
+) -> list[date]:
     """All occurrence dates for a bill between start and end (inclusive)."""
     r = (recurrence or "monthly").lower()
     if r in ("once", "none"):
@@ -120,11 +124,11 @@ def dates_in_range(start: date, end: date, anchor: date, recurrence: str) -> lis
     cursor = anchor
     step = 1 if r == "monthly" else 3 if r == "quarterly" else 12
     while cursor < start:
-        cursor = _advance_months(cursor, step)
+        cursor = _advance_months(cursor, step, preferred_day=preferred_day)
     out = []
     while cursor <= end:
         out.append(cursor)
-        cursor = _advance_months(cursor, step)
+        cursor = _advance_months(cursor, step, preferred_day=preferred_day)
     return out
 
 
@@ -142,6 +146,21 @@ def _bill_anchor(bill: Bill | dict[str, Any], range_start: date) -> date:
     if bill_repeats(recurrence):
         return range_start.replace(day=1)
     return range_start + timedelta(days=7)
+
+
+def bill_recurrence_day(bill: Bill | dict[str, Any]) -> int | None:
+    """Use the saved day, or the only reliable anchor available for older bills."""
+    if isinstance(bill, Bill):
+        recurrence, saved, due = bill.recurrence, bill.recurrence_day, bill.due_date
+    else:
+        recurrence, saved, due = bill.get("recurrence"), bill.get("recurrence_day"), bill.get("due_date")
+        if isinstance(due, str):
+            due = date.fromisoformat(due[:10])
+    if (recurrence or "monthly").lower() not in {"monthly", "quarterly", "annual"}:
+        return None
+    if isinstance(saved, int) and 1 <= saved <= 31:
+        return saved
+    return due.day if isinstance(due, date) else None
 
 
 def scheduled_bill_payments(bill: Bill | dict[str, Any]) -> list[tuple[date, float]]:
@@ -176,7 +195,8 @@ def expand_bill_occurrences(
         ]
 
     anchor = _bill_anchor(bill, start)
-    return [(d, amount) for d in dates_in_range(start, end, anchor, recurrence)]
+    day = bill_recurrence_day(bill)
+    return [(d, amount) for d in dates_in_range(start, end, anchor, recurrence, preferred_day=day)]
 
 
 def sum_bills_due_in_period(session: Session, period_start: date, period_end: date) -> float:

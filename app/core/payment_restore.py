@@ -10,6 +10,7 @@ from sqlmodel import Session, select
 
 from app.core.bill_payment import paid_keys, sync_bill_due_anchor
 from app.core.bill_schedule import bill_repeats
+from app.core.income_payment import is_one_time_deposit
 from app.core.payment_archive_log import (
     entity_slot,
     latest_mark_event_for_slot,
@@ -67,7 +68,10 @@ def _restore_income(session: Session, income_source_id: str, pay_date: date) -> 
     session.delete(paycheck)
     source = session.get(IncomeSource, income_source_id)
     if source:
-        rolled = _rollback_anchor(source.next_pay_date, pay_date)
+        if is_one_time_deposit(source.pay_frequency):
+            rolled = source.next_pay_date or pay_date
+        else:
+            rolled = _rollback_anchor(source.next_pay_date, pay_date)
         if rolled != source.next_pay_date:
             source.next_pay_date = rolled
             source.updated_at = datetime.now(UTC).replace(tzinfo=None)

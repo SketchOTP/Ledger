@@ -10,6 +10,7 @@ from sqlmodel import Session, select
 
 from app.ai.provider_registry import ProviderConfigurationError, build_ai_settings_payload
 from app.core.data_quality import _has_mortgage_market_rate, assess_data_quality
+from app.core.income_payment import is_one_time_deposit
 from app.db.models import (
     Bill,
     BorrowerProfile,
@@ -233,7 +234,7 @@ def _assess_income(session: Session) -> dict[str, Any]:
     for src in sources:
         if not src.source_name or not src.amount:
             missing.append(f"{src.id}:name_or_amount")
-        if not src.next_pay_date:
+        if not src.next_pay_date and not is_one_time_deposit(src.pay_frequency):
             missing.append(f"{src.id}:next_pay_date")
     complete = len(missing) == 0
     return _section(section_id="income", complete=complete, missing_fields=missing)

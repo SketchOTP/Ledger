@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
+from math import isfinite
 from typing import Any
 
 from fastapi import HTTPException
+from sqlalchemy import update
 from sqlmodel import Session, select
 
 from app.db.models import IncomeSource, Paycheck
+
+
+def is_one_time_deposit(frequency: str | None) -> bool:
+    return (frequency or "").strip().lower() == "once"
 
 
 def received_keys(session: Session) -> set[tuple[str, date]]:
@@ -28,6 +34,10 @@ def expand_income_occurrences_unpaid(
         return []
     freq = source.pay_frequency or "biweekly"
     d = source.next_pay_date
+    if is_one_time_deposit(freq):
+        if start <= d <= end and (source.id, d) not in keys:
+            return [(d, float(source.amount))]
+        return []
     while d < start:
         d = _advance_income_date(d, freq)
     out: list[tuple[date, float]] = []
@@ -123,6 +133,28 @@ def mark_income_received(
         raise HTTPException(400, "Paycheck already marked received for this date")
 
     amt = float(amount if amount is not None else source.amount)
+    one_time = is_one_time_deposit(source.pay_frequency)
+    if one_time:
+        if not isfinite(amt) or amt <= 0:
+            raise HTTPException(400, "Deposit amount must be positive")
+        if source.next_pay_date != pay_date:
+            raise HTTPException(400, "Use the one-time deposit's scheduled date")
+        # Claim the scheduled deposit before adding its receipt. A stale duplicate
+        # request cannot claim the row after the first transaction clears the date.
+        table = IncomeSource.__table__
+        claimed = session.connection().execute(
+            update(table)
+            .where(
+                table.c.id == source.id,
+                table.c.next_pay_date == pay_date,
+                table.c.pay_frequency == source.pay_frequency,
+            )
+            .values(next_pay_date=None, updated_at=datetime.now(UTC).replace(tzinfo=None))
+        )
+        if claimed.rowcount != 1:
+            session.rollback()
+            raise HTTPException(409, "The one-time deposit schedule has changed")
+
     marked_on = received_on or date.today()
     paycheck = Paycheck(
         income_source_id=source.id,
@@ -132,9 +164,11 @@ def mark_income_received(
     )
     session.add(paycheck)
 
-    next_pay = _advance_income_anchor(source, pay_date)
-    source.updated_at = datetime.now(UTC).replace(tzinfo=None)
-    session.add(source)
+    next_pay = None
+    if not one_time:
+        next_pay = _advance_income_anchor(source, pay_date)
+        source.updated_at = datetime.now(UTC).replace(tzinfo=None)
+        session.add(source)
     session.commit()
     session.refresh(paycheck)
     session.refresh(source)

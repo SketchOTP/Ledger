@@ -35,9 +35,15 @@ export function moneySectionHref(sectionId: string): string {
   return `/money?section=${encodeURIComponent(sectionId)}`;
 }
 
+export function depositTiming(frequency: string, date?: string | null): string {
+  if (frequency === "once") return date ? `One time · ${date.slice(0, 10)}` : "One time · Received";
+  return date ? `${frequency} · next ${date.slice(0, 10)}` : frequency;
+}
+
 export function moneySectionLabel(id: MoneySectionId): string {
   if (id === "overview") return "Overview";
   if (id === "cash_on_hand") return "Money you have";
+  if (id === "income") return "Deposits";
   if (id === "credit_cards") return "Credit cards";
   if (id === "mortgage") return "Housing";
   if (id === "misc") return "Everyday spending";

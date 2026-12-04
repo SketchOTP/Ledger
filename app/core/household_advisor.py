@@ -15,6 +15,7 @@ from typing import Any
 from sqlmodel import Session, select
 
 from app.core.cashflow_engine import calculate_cashflow
+from app.core.income_payment import is_one_time_deposit
 from app.core.v2_opportunities import ingest_candidate
 from app.db.models import (
     BorrowerProfile,
@@ -71,6 +72,7 @@ def _monthly_income(session: Session) -> float:
         sum(
             float(row.amount or 0) * factors.get(str(row.pay_frequency).lower(), 1)
             for row in session.exec(select(IncomeSource)).all()
+            if not is_one_time_deposit(row.pay_frequency)
         ),
         2,
     )
@@ -152,6 +154,7 @@ def build_resilience(session: Session, cashflow: dict[str, Any] | None = None) -
             str(row.pay_frequency).lower(), 1
         )
         for row in session.exec(select(IncomeSource)).all()
+        if not is_one_time_deposit(row.pay_frequency)
     ]
     if income > 0 and incomes:
         concentration = round(max(incomes) / income, 4)

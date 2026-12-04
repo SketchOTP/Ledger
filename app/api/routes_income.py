@@ -10,7 +10,7 @@ from app.api.schemas import IncomeSourceCreate
 from app.core.cashflow_engine import calculate_cashflow
 from app.core.entry_validation import coerce_date_fields, raise_http_if_invalid, validate_paycheck
 from app.core.income_aggregate import sync_borrower_income_from_sources
-from app.core.income_payment import mark_income_received
+from app.core.income_payment import is_one_time_deposit, mark_income_received
 from app.core.v2_opportunities import refresh_household_decision_dependents
 from app.db.models import IncomeSource, Paycheck
 from app.events.bus import event_bus
@@ -26,9 +26,11 @@ def list_sources(session: Session = Depends(get_db)):
 
 @router.post("/sources")
 def create_source(data: IncomeSourceCreate, session: Session = Depends(get_db)):
-    vr = validate_paycheck(data.model_dump())
-    raise_http_if_invalid(vr)
-    obj = IncomeSource(**data.model_dump())
+    fields = data.model_dump()
+    raise_http_if_invalid(validate_paycheck(fields))
+    if is_one_time_deposit(data.pay_frequency):
+        fields["pay_frequency"] = "once"
+    obj = IncomeSource(**fields)
     session.add(obj)
     session.commit()
     session.refresh(obj)
@@ -48,7 +50,13 @@ def update_source(source_id: str, data: IncomeSourceCreate, session: Session = D
     obj = session.get(IncomeSource, source_id)
     if not obj:
         raise HTTPException(404)
-    for k, v in data.model_dump().items():
+    if is_one_time_deposit(obj.pay_frequency) and obj.next_pay_date is None:
+        raise HTTPException(409, "Restore a received one-time deposit before editing it")
+    fields = data.model_dump()
+    if is_one_time_deposit(data.pay_frequency):
+        raise_http_if_invalid(validate_paycheck(fields))
+        fields["pay_frequency"] = "once"
+    for k, v in fields.items():
         setattr(obj, k, v)
     obj.updated_at = datetime.now(UTC).replace(tzinfo=None)
     session.add(obj)
@@ -123,7 +131,7 @@ def mark_received(data: dict, session: Session = Depends(get_db)):
         "kind": "income",
         "paycheck_id": paycheck.id,
         "next_pay_date": next_pay.isoformat() if next_pay else None,
-        "checking_credited": paycheck.amount,
+        "checking_credited": 0.0 if is_one_time_deposit(source.pay_frequency) else paycheck.amount,
     }
 
 
@@ -134,14 +142,18 @@ def create_paycheck(
     received_date: str,
     session: Session = Depends(get_db),
 ):
-    from datetime import date
-    obj = Paycheck(
-        income_source_id=income_source_id,
-        amount=amount,
-        received_date=date.fromisoformat(received_date),
-    )
-    session.add(obj)
-    session.commit()
+    pay_date = date.fromisoformat(received_date)
+    source = session.get(IncomeSource, income_source_id)
+    if source and is_one_time_deposit(source.pay_frequency):
+        obj, _ = mark_income_received(session, source, pay_date, amount=amount)
+    else:
+        obj = Paycheck(
+            income_source_id=income_source_id,
+            amount=amount,
+            received_date=pay_date,
+        )
+        session.add(obj)
+        session.commit()
     refresh_household_decision_dependents(session, {"cashflow"})
     event_bus.emit(Event(event_type=EventType.PAYCHECK_RECEIVED.value, payload={"id": obj.id}))
     return obj

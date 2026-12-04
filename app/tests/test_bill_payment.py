@@ -129,3 +129,19 @@ def test_stale_anchor_syncs_after_paid_cycle(session):
 
     events = bill_events_in_range([bill], today, today + timedelta(days=60), session)
     assert not any(e["due_date"] == due.isoformat() for e in events)
+
+
+def test_marking_clamped_occurrence_paid_keeps_the_configured_day(session):
+    bill = Bill(name="Sample subscription", amount=47.25, due_date=date(2027, 1, 30), recurrence="monthly")
+    session.add(bill)
+    session.commit()
+    bill_id = bill.id
+
+    january, next_due = mark_bill_paid(session, bill, date(2027, 1, 30), paid_date=date(2027, 1, 30))
+    assert next_due == date(2027, 2, 28)
+    session.expire_all()
+    bill = session.get(Bill, bill_id)
+    february, next_due = mark_bill_paid(session, bill, date(2027, 2, 28), paid_date=date(2027, 2, 28))
+    assert next_due == date(2027, 3, 30)
+    assert january.due_date == date(2027, 1, 30)
+    assert february.due_date == date(2027, 2, 28)

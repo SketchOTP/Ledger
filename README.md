@@ -17,11 +17,13 @@
 
 *Actual Ledger interface. All screenshots use fictional demo data.*
 
-## What’s new in v1.1.0
+## What’s new in v1.2.0
 
-Ledger is now MIT licensed: use it at home, adapt it for your workflow, or build on it commercially. This release brings together the latest paid/unpaid purchase behavior, conservative biweekly allowance, six-month planning, clear zero/negative-balance messages, and refreshed screenshots from the real app. Existing records remain compatible.
+Schedule a one-time deposit under **Money → Deposits**. Enter its amount and date and choose **One time** to count it once in the forecast. Recurring bills also return to their usual day after a shorter month.
 
-[Download v1.1.0](https://github.com/SketchOTP/Ledger/releases/tag/v1.1.0) · [Explore Ledger on Animus Machinae](https://animusmachinae.com/releases/#ledger)
+The optional [Ledger MCP bridge](docs/mcp.md) lets an authenticated AI client read Ledger records and make supported edits when writes are enabled. It runs separately from Ledger.
+
+[Download v1.2.0](https://github.com/SketchOTP/Ledger/releases/tag/v1.2.0) · [Explore Ledger on Animus Machinae](https://animusmachinae.com/releases/#ledger)
 
 ## Your money, at a glance
 
@@ -118,14 +120,14 @@ To update, back up first, then run `git pull --ff-only` and `docker compose up -
 
 The [release page](https://github.com/SketchOTP/Ledger/releases/latest) also includes:
 
-- **Ledger-v1.1.0.zip** — reviewed source plus the compiled web interface. Extract it and follow the Python setup below; you can skip the npm commands.
-- **Ledger-v1.1.0-linux-amd64-docker.tar.gz** — a ready-built image for x86-64 Linux containers. Download it, then:
+- **Ledger-v1.2.0.zip** — reviewed source plus the compiled web interface. Extract it and follow the Python setup below; you can skip the npm commands.
+- **Ledger-v1.2.0-linux-amd64-docker.tar.gz** — a ready-built image for x86-64 Linux containers. Download it, then:
 
 ```bash
-docker load -i Ledger-v1.1.0-linux-amd64-docker.tar.gz
+docker load -i Ledger-v1.2.0-linux-amd64-docker.tar.gz
 docker run -d --name ledger --restart unless-stopped \
   -p 127.0.0.1:9543:9543 \
-  -v ledger-data:/var/lib/ledger sketchotp/ledger:1.1.0
+  -v ledger-data:/var/lib/ledger sketchotp/ledger:1.2.0
 ```
 
 Open http://localhost:9543. The release includes SHA-256 checksums. For other architectures, build from source with Compose; the prebuilt image was verified on Linux amd64.

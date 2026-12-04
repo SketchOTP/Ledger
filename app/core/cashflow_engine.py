@@ -27,6 +27,7 @@ from app.core.housing_schedule import (
     monthly_housing_payments_total,
     sum_housing_due_in_period,
 )
+from app.core.income_payment import is_one_time_deposit
 from app.core.misc_schedule import misc_events_in_range, sum_misc_due_in_period
 from app.core.monthly_obligations import monthly_obligations_breakdown
 from app.db.models import (
@@ -71,15 +72,16 @@ def _rewind_income_date(d: date, freq: str | None) -> date:
 
 def _next_pay_date(sources: list[IncomeSource], today: date) -> tuple[date | None, float]:
     """Next paycheck date and income expected on that payday (not summed across unrelated schedules)."""
-    if not sources:
-        return None, 0.0
     best: date | None = None
     for src in sources:
         if src.next_pay_date:
             d = src.next_pay_date
             if d >= today and (best is None or d < best):
                 best = d
+    recurring = [source for source in sources if not is_one_time_deposit(source.pay_frequency)]
     if best is None:
+        if not recurring:
+            return None, 0.0
         best = today + timedelta(days=14)
     expected = sum(
         float(s.amount)
@@ -87,7 +89,7 @@ def _next_pay_date(sources: list[IncomeSource], today: date) -> tuple[date | Non
         if s.next_pay_date and s.next_pay_date == best
     )
     if expected <= 0:
-        expected = sum(float(s.amount) for s in sources[:1])
+        expected = sum(float(s.amount) for s in recurring[:1])
     return best, expected
 
 
@@ -99,6 +101,8 @@ def _following_pay_date(sources: list[IncomeSource], after_pay: date) -> date:
             continue
         d = src.next_pay_date
         freq = src.pay_frequency or "biweekly"
+        if is_one_time_deposit(freq) and d <= after_pay:
+            continue
         while d <= after_pay:
             d = _advance_income_date(d, freq)
         candidates.append(d)
@@ -115,6 +119,10 @@ def _income_in_period(sources: list[IncomeSource], period_start: date, period_en
             continue
         freq = src.pay_frequency or "biweekly"
         d = src.next_pay_date
+        if is_one_time_deposit(freq):
+            if period_start <= d <= period_end:
+                total += float(src.amount)
+            continue
         while d > period_end:
             d = _rewind_income_date(d, freq)
         while d < period_start:

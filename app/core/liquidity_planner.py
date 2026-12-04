@@ -29,7 +29,7 @@ from app.core.cashflow_engine import (
 from app.core.credit_card_schedule import cards_for_cashflow
 from app.core.debt_schedule import debt_events_in_range, debts_for_cashflow
 from app.core.housing_schedule import housing_events_in_range
-from app.core.income_payment import expand_income_occurrences_unpaid, received_keys
+from app.core.income_payment import expand_income_occurrences_unpaid, is_one_time_deposit, received_keys
 from app.db.models import Bill, BudgetCategory, IncomeSource, MiscSpending, MortgageAccount
 
 HORIZONS = (30, 60, 90, 180)
@@ -450,6 +450,8 @@ def _collect_events(
     income_keys = received_keys(session)
     for src in sources:
         if not src.next_pay_date:
+            if is_one_time_deposit(src.pay_frequency):
+                continue
             _record_skipped_undated(
                 skipped_undated,
                 item_type="income",

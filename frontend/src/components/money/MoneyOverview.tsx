@@ -1,7 +1,7 @@
 import { type ReactNode, useMemo } from "react";
 import { Card, IconPencil, ListRow } from "../ui";
 import { sortBillsByDueDate } from "../../lib/billSort";
-import { moneySectionHref, moneySectionLabel, type MoneySectionId } from "../../lib/moneyNav";
+import { depositTiming, moneySectionHref, moneySectionLabel, type MoneySectionId } from "../../lib/moneyNav";
 import { recurrenceLabel, type MiscRow } from "./RecordEditors";
 
 type Borrower = {
@@ -156,11 +156,11 @@ export function MoneyOverview({
       </OverviewSection>
 
       <OverviewSection
-        title="Income"
+        title="Deposits"
         sectionId="income"
         onEditSection={onEditSection}
         hasContent={Boolean(income.length)}
-        empty={!income.length ? "No paychecks" : undefined}
+        empty={!income.length ? "No deposits" : undefined}
       >
         {income.length > 0 && (
           <div className="money-record-list money-overview-list">
@@ -168,8 +168,8 @@ export function MoneyOverview({
               <ListRow
                 key={row.id}
                 title={row.source_name}
-                subtitle={`${row.pay_frequency}${row.next_pay_date ? ` · next ${String(row.next_pay_date).slice(0, 10)}` : ""}`}
-                trailing={money(row.amount)}
+                subtitle={depositTiming(row.pay_frequency, row.next_pay_date)}
+                trailing={`$${row.amount.toLocaleString(undefined, { maximumFractionDigits: 2 })}`}
                 trailTone="safe"
               />
             ))}

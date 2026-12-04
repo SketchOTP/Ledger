@@ -8,6 +8,7 @@ from typing import Any
 from sqlmodel import Session, select
 
 from app.core.income_aggregate import annual_income_from_sources
+from app.core.income_payment import is_one_time_deposit
 from app.db.models import (
     Bill,
     BorrowerProfile,
@@ -344,6 +345,8 @@ def _assess_income(session: Session) -> dict[str, Any]:
                     entity_id=src.id,
                 )
             )
+        if is_one_time_deposit(src.pay_frequency):
+            continue
         if src.next_pay_date is None:
             issues.append(
                 _issue(

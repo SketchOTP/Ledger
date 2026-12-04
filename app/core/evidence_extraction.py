@@ -753,7 +753,10 @@ def _apply_bill(session: Session, evidence: EvidenceFile, fields: dict[str, Any]
                 bill.amount = float(fields["amount"])
             if fields.get("due_date"):
                 try:
-                    bill.due_date = date.fromisoformat(str(fields["due_date"])[:10])
+                    due = date.fromisoformat(str(fields["due_date"])[:10])
+                    if due != bill.due_date:
+                        bill.due_date = due
+                        bill.recurrence_day = None
                 except ValueError:
                     pass
             session.add(bill)

@@ -142,7 +142,7 @@ def _sqlite_migrate_flexible_payments(eng) -> None:
     from sqlalchemy import text
 
     additions = {
-        "bills": {"schedule_json": "TEXT NOT NULL DEFAULT '[]'"},
+        "bills": {"schedule_json": "TEXT NOT NULL DEFAULT '[]'", "recurrence_day": "INTEGER"},
         "budget_categories": {
             "usual_amount": "REAL",
             "period": "TEXT NOT NULL DEFAULT 'month'",

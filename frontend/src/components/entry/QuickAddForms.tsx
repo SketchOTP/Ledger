@@ -145,19 +145,20 @@ export function QuickAddForm({
       {kind === "paycheck" && (
         <>
           <Field label="Source">
-            <Input name="name" placeholder="Main job" required />
+            <Input name="name" placeholder="For example, paycheck or extra income" required />
           </Field>
           <Field label="Amount">
-            <Input name="amount" type="number" inputMode="decimal" required />
+            <Input name="amount" type="number" inputMode="decimal" min="0.01" step="0.01" required />
           </Field>
           <Field label="Frequency">
             <Select name="frequency" defaultValue="biweekly">
               <option value="weekly">Weekly</option>
               <option value="biweekly">Biweekly</option>
               <option value="monthly">Monthly</option>
+              <option value="once">One time</option>
             </Select>
           </Field>
-          <Field label="Next pay date">
+          <Field label="Deposit date">
             <Input name="next_pay" type="date" required />
           </Field>
         </>

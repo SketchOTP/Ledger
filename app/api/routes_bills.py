@@ -195,9 +195,9 @@ def update_bill(bill_id: str, data: BillCreate, session: Session = Depends(get_d
         raise HTTPException(404)
     vr = validate_bill(data.model_dump())
     raise_http_if_invalid(vr)
+    proposed = _bill_payload(data)
     active_deferral = bill_deferrals(session, bill_id).get((bill_id, obj.due_date)) if obj.due_date else None
     if active_deferral:
-        proposed = _bill_payload(data)
         timing_fields = ("amount", "due_date", "recurrence", "schedule_json")
         if any(proposed.get(field) != getattr(obj, field) for field in timing_fields):
             raise HTTPException(400, "Pay or finish the approved one-time date before changing this bill's schedule")
@@ -212,7 +212,9 @@ def update_bill(bill_id: str, data: BillCreate, session: Session = Depends(get_d
             old_payments = dict(scheduled_bill_payments(obj))
             if any((row.due_date, old_payments.get(row.due_date)) not in new_payments for row in paid):
                 raise HTTPException(400, "Keep already-paid dates and amounts when editing this plan.")
-    for k, v in _bill_payload(data).items():
+    if proposed["due_date"] != obj.due_date or proposed["recurrence"] != obj.recurrence:
+        obj.recurrence_day = None
+    for k, v in proposed.items():
         setattr(obj, k, v)
     obj.updated_at = datetime.now(UTC).replace(tzinfo=None)
     session.add(obj)

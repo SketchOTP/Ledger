@@ -17,6 +17,7 @@ import {
 } from "../components/money/RecordEditors";
 import { QuickAddForm } from "../components/entry/QuickAddForms";
 import {
+  Btn,
   Card,
   CsvExportButton,
   CsvImportButton,
@@ -33,6 +34,7 @@ import {
 import { api, type GoalPlan, type MonthlyObligations, type MyMoneySection, type MyMoneySummary, type SavingsGoalRow } from "../api";
 import {
   MONEY_SECTION_IDS,
+  depositTiming,
   moneySectionHref,
   moneySectionLabel,
   resolveMoneySection,
@@ -328,9 +330,15 @@ export default function MyMoney() {
             sec.id !== "misc" &&
             sec.id !== "goals" && (
             <div className="money-section-actions">
-              <IconBtn title={openAdd ? "Close form" : "Add new"} onClick={() => setOpenAdd(!openAdd)}>
-                {openAdd ? <IconClose /> : <IconPlus />}
-              </IconBtn>
+              {sec.id === "income" ? (
+                <Btn variant="secondary" aria-expanded={openAdd} onClick={() => setOpenAdd(!openAdd)}>
+                  {openAdd ? "Close form" : "Add deposit"}
+                </Btn>
+              ) : (
+                <IconBtn title={openAdd ? "Close form" : "Add new"} onClick={() => setOpenAdd(!openAdd)}>
+                  {openAdd ? <IconClose /> : <IconPlus />}
+                </IconBtn>
+              )}
               {CSV_KINDS[sec.id] && (
                 <>
                   <CsvImportButton
@@ -438,23 +446,30 @@ function SectionRecords({
 }) {
   if (sectionId === "income") {
     if (!income.length) {
-      return <EmptyState message="No paychecks yet. Add one below." />;
+      return <EmptyState message="No deposits yet. Add one below." />;
     }
     return (
       <div className="money-record-list">
         {income.map((row) =>
           editingId === row.id ? (
             <Card key={row.id}>
-              <IncomeEditor row={row} onDone={onChanged} onCancel={() => setEditingId(null)} />
+              <IncomeEditor
+                row={row}
+                onDone={() => {
+                  setEditingId(null);
+                  onChanged();
+                }}
+                onCancel={() => setEditingId(null)}
+              />
             </Card>
           ) : (
             <ListRow
               key={row.id}
               title={row.source_name}
-              subtitle={`${row.pay_frequency}${row.next_pay_date ? ` · next ${String(row.next_pay_date).slice(0, 10)}` : ""}`}
+              subtitle={depositTiming(row.pay_frequency, row.next_pay_date)}
               trailing={`$${row.amount.toLocaleString()}`}
               trailTone="safe"
-              onEdit={() => setEditingId(row.id)}
+              onEdit={row.pay_frequency === "once" && !row.next_pay_date ? undefined : () => setEditingId(row.id)}
               onDelete={() => api.deleteIncome(row.id).then(onChanged)}
             />
           )

@@ -8,6 +8,7 @@ from sqlmodel import Session, select
 
 from app.core.account_balances import account_totals
 from app.core.data_quality import assess_data_quality
+from app.core.income_payment import is_one_time_deposit
 from app.core.monthly_obligations import monthly_obligations_breakdown
 from app.core.onboarding import (
     _assess_bills,
@@ -108,7 +109,7 @@ def build_my_money_summary(session: Session) -> dict[str, Any]:
 
 _labels = {
     "cash_on_hand": "Cash on hand",
-    "income": "Income",
+    "income": "Deposits",
     "bills": "Bills",
     "debts": "Debts",
     "mortgage": "Mortgage",
@@ -185,9 +186,18 @@ def _section_summary(
         )
     if sid == "income":
         if not income:
-            return "No paychecks"
-        total = sum(i.amount for i in income)
-        return f"{len(income)} source(s) · ~${total:,.0f} per period"
+            return "No deposits"
+        recurring = [row for row in income if not is_one_time_deposit(row.pay_frequency)]
+        one_time = sum(
+            1 for row in income if is_one_time_deposit(row.pay_frequency) and row.next_pay_date
+        )
+        parts = []
+        if recurring:
+            total = sum(row.amount for row in recurring)
+            parts.append(f"{len(recurring)} source(s) · ~${total:,.0f} per period")
+        if one_time:
+            parts.append(f"{one_time} one-time deposit{'s' if one_time != 1 else ''}")
+        return " · ".join(parts) or "No scheduled deposits"
     if sid == "bills":
         if not bills:
             return "No bills"

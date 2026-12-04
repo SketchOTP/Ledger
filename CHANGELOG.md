@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0
+
+- Schedule one-time deposits from Money → Deposits. The forecast counts each deposit on its scheduled date and removes it from expected income when marked received.
+- Preserve the original recurring bill day after a shorter month.
+- Add an optional authenticated MCP bridge with read tools and opt-in writes for supported Ledger records.
+- Update the React Router lockfile to 7.18.5.
+
 ## 1.1.0 — Ledger, free and open source
 
 - Switch Ledger to MIT with explicit owner approval, including commercial use. Preserve earlier releases and third-party notices.

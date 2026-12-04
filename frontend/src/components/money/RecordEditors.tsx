@@ -80,16 +80,26 @@ export function IncomeEditor({
   onDone: () => void;
   onCancel: () => void;
 }) {
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    await api.updateIncome(row.id, {
-      source_name: String(fd.get("name")),
-      amount: parseFloat(String(fd.get("amount"))),
-      pay_frequency: String(fd.get("frequency")),
-      next_pay_date: String(fd.get("next_pay")) || null,
-    });
-    onDone();
+    setError("");
+    setSaving(true);
+    try {
+      await api.updateIncome(row.id, {
+        source_name: String(fd.get("name")),
+        amount: parseFloat(String(fd.get("amount"))),
+        pay_frequency: String(fd.get("frequency")),
+        next_pay_date: String(fd.get("next_pay")) || null,
+      });
+      onDone();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save deposit");
+    } finally {
+      setSaving(false);
+    }
   };
   return (
     <form className="inline-edit-form" onSubmit={submit}>
@@ -97,23 +107,25 @@ export function IncomeEditor({
         <Input name="name" defaultValue={row.source_name} required />
       </Field>
       <Field label="Amount">
-        <Input name="amount" type="number" defaultValue={row.amount} required />
+        <Input name="amount" type="number" inputMode="decimal" min="0.01" step="0.01" defaultValue={row.amount} required />
       </Field>
       <Field label="Frequency">
         <Select name="frequency" defaultValue={row.pay_frequency}>
           <option value="weekly">Weekly</option>
           <option value="biweekly">Biweekly</option>
           <option value="monthly">Monthly</option>
+          <option value="once">One time</option>
         </Select>
       </Field>
-      <Field label="Next pay">
+      <Field label="Deposit date">
         <Input name="next_pay" type="date" defaultValue={toDateInput(row.next_pay_date)} required />
       </Field>
+      {error && <p className="validation-errors" role="alert">{error}</p>}
       <div className="inline-edit-actions">
         <Btn type="button" variant="secondary" onClick={onCancel}>
           Cancel
         </Btn>
-        <BtnSubmit>Save</BtnSubmit>
+        <BtnSubmit disabled={saving}>{saving ? "Saving…" : "Save"}</BtnSubmit>
       </div>
     </form>
   );

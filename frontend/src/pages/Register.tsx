@@ -60,7 +60,7 @@ export default function Register() {
               spellCheck={false}
               minLength={3}
               maxLength={32}
-              pattern="[a-zA-Z0-9][a-zA-Z0-9_-]{2,31}"
+              pattern="[a-zA-Z0-9][a-zA-Z0-9_\-]{2,31}"
             />
           </Field>
           <Field label="Display name (optional)">

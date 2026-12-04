@@ -9,6 +9,7 @@ from sqlmodel import Session, select
 
 from app.core.bill_deferral import bill_deferrals
 from app.core.bill_schedule import (
+    bill_recurrence_day,
     bill_repeats,
     expand_bill_occurrences,
     next_due_date_after_payment,
@@ -54,11 +55,12 @@ def resolved_bill_anchor(
         bid = str(bill["id"])
     if not isinstance(anchor, date) or not bill_repeats(recurrence):
         return anchor if isinstance(anchor, date) else None
+    preferred_day = bill_recurrence_day(bill)
     cursor = anchor
     for _ in range(120):
         if not occurrence_is_paid(bid, cursor, keys):
             return cursor
-        nxt = next_due_date_after_payment(cursor, recurrence, today)
+        nxt = next_due_date_after_payment(cursor, recurrence, today, preferred_day=preferred_day)
         if nxt is None or nxt <= cursor:
             return cursor
         cursor = nxt
@@ -84,6 +86,7 @@ def sync_bill_due_anchor(session: Session, bill: Bill, keys: set[tuple[str, date
     resolved = resolved_bill_anchor(bill, keys)
     if resolved is None or resolved == bill.due_date:
         return False
+    bill.recurrence_day = bill_recurrence_day(bill)
     bill.due_date = resolved
     bill.updated_at = datetime.now(UTC).replace(tzinfo=None)
     session.add(bill)
@@ -106,6 +109,7 @@ def _bill_for_schedule(
         "amount": bill.amount,
         "due_date": resolved,
         "recurrence": bill.recurrence,
+        "recurrence_day": bill_recurrence_day(bill),
         "required": bill.required,
     }
 
@@ -325,8 +329,10 @@ def _advance_bill_anchor(session: Session, bill: Bill, paid_due: date, paid_on: 
         bill.recurrence = "none"
         bill.due_date = None
         return None
-    nxt = next_due_date_after_payment(paid_due, r, paid_on)
+    preferred_day = bill_recurrence_day(bill)
+    nxt = next_due_date_after_payment(paid_due, r, paid_on, preferred_day=preferred_day)
     if nxt is not None:
+        bill.recurrence_day = preferred_day
         bill.due_date = nxt
     return nxt
 

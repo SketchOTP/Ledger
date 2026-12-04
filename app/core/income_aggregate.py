@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from sqlmodel import Session, select
 
+from app.core.income_payment import is_one_time_deposit
 from app.db.models import BorrowerProfile, IncomeSource
 
 PAY_PERIODS_PER_YEAR: dict[str, int] = {
@@ -24,6 +25,8 @@ def annual_income_from_sources(sources: list[IncomeSource] | None = None) -> flo
         if amount <= 0:
             continue
         freq = (src.pay_frequency or "biweekly").lower().strip()
+        if is_one_time_deposit(freq):
+            continue
         periods = PAY_PERIODS_PER_YEAR.get(freq, 26)
         total += amount * periods
     return round(total, 2)

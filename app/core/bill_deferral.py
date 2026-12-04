@@ -6,7 +6,12 @@ from datetime import date
 
 from sqlmodel import Session, select
 
-from app.core.bill_schedule import bill_repeats, next_due_date_after_payment, scheduled_bill_payments
+from app.core.bill_schedule import (
+    bill_recurrence_day,
+    bill_repeats,
+    next_due_date_after_payment,
+    scheduled_bill_payments,
+)
 from app.db.models import Bill, BillDeferral, BillInstance
 
 
@@ -51,7 +56,9 @@ def record_approved_bill_deferral(
             raise ValueError("This date is not in the payment plan")
         next_due = next((due for due, _ in payments if due > original_due_date), None)
     elif bill_repeats(bill.recurrence):
-        next_due = next_due_date_after_payment(original_due_date, bill.recurrence, original_due_date)
+        next_due = next_due_date_after_payment(
+            original_due_date, bill.recurrence, original_due_date, preferred_day=bill_recurrence_day(bill),
+        )
     else:
         next_due = None
     if next_due and deferred_due_date >= next_due:

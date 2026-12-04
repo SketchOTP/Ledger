@@ -49,7 +49,7 @@ export default function Login() {
               spellCheck={false}
               minLength={3}
               maxLength={32}
-              pattern="[a-zA-Z0-9][a-zA-Z0-9_-]{2,31}"
+              pattern="[a-zA-Z0-9][a-zA-Z0-9_\-]{2,31}"
             />
           </Field>
           <Field label="PIN or password">

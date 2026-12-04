@@ -124,6 +124,7 @@ def test_legacy_monthly_plan_survives_idempotent_migration():
         conn.execute(text("CREATE TABLE bills (id TEXT PRIMARY KEY, name TEXT, amount REAL)"))
         conn.execute(text("CREATE TABLE misc_spending (id TEXT PRIMARY KEY, name TEXT, amount REAL)"))
         conn.execute(text("INSERT INTO budget_categories VALUES ('old', 'Groceries', 120)"))
+        conn.execute(text("INSERT INTO bills VALUES ('old', 'Old bill', 22)"))
     _sqlite_migrate_flexible_payments(engine)
     _sqlite_migrate_flexible_payments(engine)
     with engine.connect() as conn:
@@ -132,6 +133,7 @@ def test_legacy_monthly_plan_survives_idempotent_migration():
         assert "schedule_json" in {
             col[1] for col in conn.execute(text("PRAGMA table_info(bills)"))
         }
+        assert conn.execute(text("SELECT name, amount, recurrence_day FROM bills")).one() == ("Old bill", 22, None)
         assert "active" in {
             col[1] for col in conn.execute(text("PRAGMA table_info(misc_spending)"))
         }
@@ -198,3 +200,38 @@ def test_budget_api_preserves_owner_period_and_legacy_monthly_payload():
             assert legacy.json()["period"] == "month"
         finally:
             app.dependency_overrides.pop(get_db, None)
+
+
+
+def test_bill_api_saves_preferred_day_after_amount_edit_and_resets_on_date_edit():
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    SQLModel.metadata.create_all(engine)
+    with Session(engine) as session:
+        app.dependency_overrides[get_db] = lambda: session
+        client = TestClient(app)
+        payload = {"name": "Sample subscription", "amount": 47.25, "recurrence": "monthly", "due_date": "2027-01-30"}
+        try:
+            created = client.post("/api/bills", json=payload)
+            assert created.status_code == 200, created.text
+            path = f'/api/bills/{created.json()["id"]}'
+            january = client.post(f"{path}/mark-paid", json={"due_date": "2027-01-30", "paid_date": "2027-01-30"})
+            assert january.status_code == 200, january.text
+            assert january.json()["next_due_date"] == "2027-02-28"
+
+            edited = client.put(path, json={**payload, "amount": 48.25, "due_date": "2027-02-28"})
+            assert edited.status_code == 200, edited.text
+            assert "recurrence_day" not in edited.json()
+            february = client.post(f"{path}/mark-paid", json={"due_date": "2027-02-28", "paid_date": "2027-02-28"})
+            assert february.status_code == 200, february.text
+            assert february.json()["next_due_date"] == "2027-03-30"
+
+            changed = client.put(path, json={**payload, "due_date": "2027-03-31"})
+            assert changed.status_code == 200, changed.text
+            march = client.post(f"{path}/mark-paid", json={"due_date": "2027-03-31", "paid_date": "2027-03-31"})
+            assert march.status_code == 200, march.text
+            assert march.json()["next_due_date"] == "2027-04-30"
+            april = client.post(f"{path}/mark-paid", json={"due_date": "2027-04-30", "paid_date": "2027-04-30"})
+            assert april.status_code == 200, april.text
+            assert april.json()["next_due_date"] == "2027-05-31"
+        finally:
+            app.dependency_overrides.clear()

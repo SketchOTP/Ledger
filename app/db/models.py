@@ -82,6 +82,7 @@ class Bill(SQLModel, table=True):
     due_date: Optional[date] = None
     recurrence: str = "monthly"
     schedule_json: str = "[]"
+    recurrence_day: Optional[int] = None
     priority: int = 1
     autopay: bool = False
     category: str = "general"
